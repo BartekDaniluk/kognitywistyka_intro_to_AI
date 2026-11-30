@@ -1,5 +1,6 @@
 # materiały źródłowe (PDF, docx, książki) – nie publikujemy
 raw_materials/
+AI/
 
 __pycache__/
 *.pyc
