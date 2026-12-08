@@ -12,6 +12,7 @@ Notebooki działają w **Google Colab** bez instalowania czegokolwiek – klikni
 | 3 | Przeszukiwanie przestrzeni stanów: BFS, DFS (iteracyjnie i rekurencyjnie) oraz głowice uwagi (Attention Heads) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/BartekDaniluk/kognitywistyka_intro_to_AI/blob/main/lab03_przeszukiwanie/02_przeszukiwanie_bfs_dfs.ipynb) |
 | 4 | Wieże Hanoi: przestrzeń stanów, graf (trójkąt Sierpińskiego) i porównanie z BFS / DFS | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/BartekDaniluk/kognitywistyka_intro_to_AI/blob/main/lab04_hanoi/03_wieze_hanoi.ipynb) |
 | 5 | Rachunek predykatów pierwszego rzędu: reprezentacja wiedzy, kwantyfikatory i pierwsze 5 zadań | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/BartekDaniluk/kognitywistyka_intro_to_AI/blob/main/lab05_predykaty/04_rachunek_predykatow.ipynb) |
+| 6 | Postać normalna CNF, skolemizacja, unifikacja (MGU) i wnioskowanie metodą rezolucji (Zadania 1–3) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/BartekDaniluk/kognitywistyka_intro_to_AI/blob/main/lab06_rezolucja/05_cnf_rezolucja.ipynb) |
 
 ## Uruchomienie lokalnie
 
