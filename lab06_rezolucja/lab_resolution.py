@@ -2183,10 +2183,10 @@ _RES_CSS = r"""
 _RES_HTML = r"""
 <div class="res-card" id="__ROOT__">
   <div class="res-top">
-    <h4>🧠 Ćwiczenie: FOPL → Postać CNF → Dowód metodą rezolucji (3 kroki = 3 😀)</h4>
+    <h4>⭐ Zadanie dodatkowe (Extra credit): FOPL → CNF → Rezolucja (Zadania 1–3, pełna pula)</h4>
     <div class="res-mode">
-      <button type="button" data-mode="exam">📝 Egzamin (losowy zestaw · 3 kroki)</button>
-      <button type="button" data-mode="playground">🔓 Plac zabaw (Zad. 1–3 + baza)</button>
+      <button type="button" data-mode="exam">📝 Egzamin (losowe Zad. 1–3 · 3 kroki)</button>
+      <button type="button" data-mode="playground">🔓 Plac zabaw (Zad. 1–3 + pełna baza)</button>
     </div>
   </div>
   <div class="res-controls">
@@ -2240,8 +2240,838 @@ def build_resolution_html(seed: int | None = None, mode: str = "exam") -> str:
 
 
 def resolution_exercise(seed: int | None = None, mode: str = "exam"):
-    """Wyswietla interaktywne 3-krokowe cwiczenie (FOPL -> CNF -> Rezolucja):
+    """Wyswietla zaawansowane cwiczenie (Extra credit) z zadan 1-3 (pelna pula klauzul, XOR, Skolem):
     - mode='exam': na podstawie seed losuje 1 z 3 zadan (w izomorficznym wariancie) i ocenia 3 kroki (3 buzki 😀),
     - mode='playground': pozwala wybrac dowolne z 3 zadan (bazowe z lab4.pdf lub losowe) i rozwinac pelne opracowanie."""
     from IPython.display import HTML, display
     display(HTML(build_resolution_html(seed=seed, mode=mode)))
+
+
+# --------------------------------------------------------------------------
+# 4. Cwiczenie glowne (przystepne, 3 buzki 😀😀😀): Oryginalne Zadanie 3
+#    "Czy Markus zyje w roku 2026?" podzielone na 3 czytelne kroki:
+#      Krok 1 (1 pkt 😀): Formalizacja FOPL + brakujacy aksjomat smiertelnosci
+#      Krok 2 (1 pkt 😀): Konwersja do CNF + zaprzeczenie tezy NT
+#      Krok 3 (1 pkt 😀): 4-krokowy dowod rezolucyjny na wybranej sciezce (tylko 5 klauzul!)
+#                         + pytanie "Na ile niezaleznych sposobow mozna to wykazac?"
+# --------------------------------------------------------------------------
+_Z3_LOGIC_AND_UI_JS = r"""
+  var Z3_SKINS = [
+    {
+      isBase: true,
+      worldName: "Markus i Pompeje (wersja bazowa z lab4.pdf)",
+      hero: "Markus", city: "Pompeje", citizen: "Pompejańczyk",
+      disasterGen: "wybuchu Wezuwiusza", disasterShort: "Erupcja Wezuwiusza",
+      birth: 40, disYear: 79, maxAge: 150, nowYear: 2026
+    },
+    {
+      worldName: "Lukrecjusz i Herkulanum (wariant z ziarna)",
+      hero: "Lukrecjusz", city: "Herkulanum", citizen: "Herkulańczyk",
+      disasterGen: "erupcji Wezuwiusza", disasterShort: "Erupcja Wezuwiusza",
+      birth: 35, disYear: 79, maxAge: 140, nowYear: 2026
+    },
+    {
+      worldName: "Oktawian i Stabie (wariant z ziarna)",
+      hero: "Oktawian", city: "Stabie", citizen: "Stabianin",
+      disasterGen: "wybuchu Wezuwiusza", disasterShort: "Wybuch Wezuwiusza",
+      birth: 42, disYear: 79, maxAge: 130, nowYear: 2025
+    },
+    {
+      worldName: "Helena i Helike (wariant z ziarna)",
+      hero: "Helena", city: "Helike", citizen: "Helikijczyk",
+      disasterGen: "trzęsienia ziemi i tsunami", disasterShort: "Trzęsienie w Helike",
+      birth: 28, disYear: 62, maxAge: 120, nowYear: 2026
+    },
+    {
+      worldName: "Kassandra i Antiochia (wariant z ziarna)",
+      hero: "Kassandra", city: "Antiochia", citizen: "Antiocheńczyk",
+      disasterGen: "wielkiego trzęsienia ziemi", disasterShort: "Katastrofa w Antiochii",
+      birth: 54, disYear: 115, maxAge: 150, nowYear: 2026
+    },
+    {
+      worldName: "Tytus i Korynt (wariant z ziarna)",
+      hero: "Tytus", city: "Korynt", citizen: "Koryntyjczyk",
+      disasterGen: "wielkiego pożaru i najazdu", disasterShort: "Zniszczenie Koryntu",
+      birth: 18, disYear: 52, maxAge: 135, nowYear: 2026
+    },
+    {
+      worldName: "Lidia i Syrakuzy (wariant z ziarna)",
+      hero: "Lidia", city: "Syrakuzy", citizen: "Syrakuzanin",
+      disasterGen: "oblężenia miasta", disasterShort: "Upadek Syrakuz",
+      birth: 31, disYear: 68, maxAge: 145, nowYear: 2024
+    }
+  ];
+
+  function generateZ3Problem(seed, mode, useBase) {
+    var rng = mulberry32(seed * 6151 + 31337);
+    var sk = (mode === "playground" && useBase) ? Z3_SKINS[0] : pick(rng, Z3_SKINS.slice(1));
+    var H = sk.hero, Cit = sk.citizen;
+    var B = sk.birth, D = sk.disYear, L = sk.maxAge, N = sk.nowYear;
+
+    var story = [
+      "1. " + H + " urodził(a) się w roku " + B + " n.e. (był(a) człowiekiem i mieszkańcem miasta " + sk.city + ").",
+      "2. Miasto " + sk.city + " zostało zniszczone w wyniku " + sk.disasterGen + " w roku " + D + " n.e. — katastrofa zabiła wszystkich mieszkańców (" + Cit + ").",
+      "3. Do tej pory żaden z ludzi nie żył dłużej niż " + L + " lat.",
+      "4. Pytanie: Czy " + H + " żyje, jeżeli mamy rok " + N + "? Na ile niezależnych sposobów można to wykazać?"
+    ];
+
+    // Krok 1 (przystepny, 3 wyrazne opcje na podpunkt)
+    var q1aPool = [
+      {
+        prompt: "Jak zapisujemy regułę z (2): „Katastrofa w roku " + D + " zabiła wszystkich mieszkańców (" + Cit + ")”?",
+        opts: [
+          { t: "∀x [" + Cit + "(x) ⇒ Zmarł(x, " + D + ")]", ok: true },
+          { t: "∀x [" + Cit + "(x) ∧ Zmarł(x, " + D + ")]",
+            why: "Pułapka ∀ z ∧! Taki zapis twierdziłby, że KAŻDY obiekt we Wszechświecie był mieszkańcem " + sk.city + "." },
+          { t: "∃x [" + Cit + "(x) ∧ Zmarł(x, " + D + ")]",
+            why: "Kwantyfikator ∃ mówi tylko o „jakimś jednym” mieszkańcu, a zginęli WSZYSCY mieszkańcy." }
+        ],
+        explain: "Kwantyfikator ogólny ∀x („wszyscy”) łączymy zawsze z implikacją ⇒: jeśli x był(a) mieszkańcem, to zmarł(a) w roku " + D + "."
+      },
+      {
+        prompt: "Jak zapisujemy regułę z (3): „Żaden z ludzi nie żył dłużej niż " + L + " lat”?",
+        opts: [
+          { t: "∀x ∀t1 ∀t2 [Człowiek(x) ∧ Urodzony(x, t1) ∧ >(t2 − t1, " + L + ")] ⇒ ¬Żyje(x, t2)", ok: true },
+          { t: "∀x ∀t1 ∀t2 [Człowiek(x) ∧ Urodzony(x, t1) ∧ >(t2 − t1, " + L + ")] ⇒ Żyje(x, t2)",
+            why: "Brakuje negacji przy Żyje(x, t2) — taka reguła mówiłaby, że osoby starsze niż " + L + " lat ŻYJĄ!" },
+          { t: "∀x ∀t1 ∀t2 [Człowiek(x) ∧ Urodzony(x, t1) ∧ >(t2 − t1, " + L + ") ∧ ¬Żyje(x, t2)]",
+            why: "Brak implikacji ⇒! Koniunkcja pod ∀ twierdziłaby, że wszystko we Wszechświecie jest martwym człowiekiem." }
+        ],
+        explain: "Jeśli x jest człowiekiem, urodził się w roku t1 i minęło ponad " + L + " lat (t2 − t1 > " + L + "), to x nie żyje w roku t2."
+      }
+    ];
+    var q1a = (mode === "playground" && useBase) ? q1aPool[0] : pick(rng, q1aPool);
+
+    var q1b = {
+      prompt: "Komputer nie wie sam z siebie, że śmierć jest nieodwracalna! Który brakujący aksjomat łączy Zmarł(x, t1) z ¬Żyje(x, t2)?",
+      opts: [
+        { t: "∀x ∀t1 ∀t2 [Zmarł(x, t1) ∧ >=(t2, t1)] ⇒ ¬Żyje(x, t2)", ok: true },
+        { t: "∀x ∀t1 ∀t2 [Zmarł(x, t1) ∧ >=(t1, t2)] ⇒ ¬Żyje(x, t2)",
+          why: "Odwrócona nierówność! >=(t1, t2) znaczy t2 ≤ t1, czyli że x nie żył PRZED rokiem swojej śmierci." },
+        { t: "∀x ∀t1 ∀t2 [Zmarł(x, t1) ∧ >=(t2, t1)] ⇒ Żyje(x, t2)",
+          why: "Brak negacji — wniosek musi brzmieć ¬Żyje(x, t2) (NIE żyje w roku t2)." }
+      ],
+      explain: "Jeśli x zmarł w roku t1, a rok t2 jest późniejszy lub równy t1 (>=(t2, t1)), to x nie żyje w roku t2 (¬Żyje(x, t2))."
+    };
+
+    // Krok 2 (przystepny CNF + NT jako pigulki)
+    var q2aPool = [
+      {
+        prompt: "Zamień regułę katastrofy  ∀x [" + Cit + "(x) ⇒ Zmarł(x, " + D + ")]  na klauzulę CNF (pamiętaj: P ⇒ Q ≡ ¬P ∨ Q):",
+        opts: [
+          { t: "¬" + Cit + "(x) ∨ Zmarł(x, " + D + ")", ok: true },
+          { t: Cit + "(x) ∨ ¬Zmarł(x, " + D + ")",
+            why: "Zanegowany następnik zamiast poprzednika! W P ⇒ Q ≡ ¬P ∨ Q negujemy LEWĄ stronę." },
+          { t: "¬" + Cit + "(x) ∧ Zmarł(x, " + D + ")",
+            why: "Klauzula CNF jest zawsze ALTERNATYWĄ (∨) literałów, nigdy koniunkcją (∧)!" }
+        ],
+        explain: "P ⇒ Q ≡ ¬P ∨ Q oraz opuszczenie domyślnego ∀x daje prostą klauzulę: ¬" + Cit + "(x) ∨ Zmarł(x, " + D + ")."
+      },
+      {
+        prompt: "Zamień aksjomat śmiertelności  ∀x ∀t1 ∀t2 [Zmarł(x, t1) ∧ >=(t2, t1)] ⇒ ¬Żyje(x, t2)  na klauzulę CNF:",
+        opts: [
+          { t: "¬Zmarł(x, t1) ∨ ¬>=(t2, t1) ∨ ¬Żyje(x, t2)", ok: true },
+          { t: "¬Zmarł(x, t1) ∧ ¬>=(t2, t1) ∨ ¬Żyje(x, t2)",
+            why: "Prawo De Morgana: ¬(A ∧ B) zamienia spójnik ∧ na ∨!" },
+          { t: "¬Zmarł(x, t1) ∨ ¬>=(t2, t1) ∨ Żyje(x, t2)",
+            why: "Następnik ¬Żyje(x, t2) zachowuje swoją negację!" }
+        ],
+        explain: "Eliminacja ⇒ daje ¬(Zmarł ∧ >=) ∨ ¬Żyje, a De Morgan zamienia ∧ na ∨: ¬Zmarł(x, t1) ∨ ¬>=(t2, t1) ∨ ¬Żyje(x, t2)."
+      }
+    ];
+    var q2a = (mode === "playground" && useBase) ? q2aPool[0] : pick(rng, q2aPool);
+
+    var q2b = {
+      prompt: "Aby udowodnić tezę T = ¬Żyje(" + H + ", " + N + ") metodą rezolucji NIE WPROST, jaką klauzulę NT (zaprzeczenie tezy) dopisujemy?",
+      opts: shuffle(rng, [
+        { t: "Żyje(" + H + ", " + N + ")", ok: true },
+        { t: "¬Żyje(" + H + ", " + N + ")", why: "To sama teza T! W dowodzie nie wprost musimy ją ZAPRZECZYĆ (¬¬Żyje ≡ Żyje)." },
+        { t: "Zmarł(" + H + ", " + N + ")", why: "Zaprzeczeniem „nie żyje w roku " + N + "” jest po prostu „żyje w roku " + N + "” — Żyje(" + H + ", " + N + ")." }
+      ]),
+      explain: "Teza brzmi T = ¬Żyje(" + H + ", " + N + "), więc jej zaprzeczenie to NT = ¬T = Żyje(" + H + ", " + N + ")."
+    };
+
+    // Dwie czyste, odseparowane 5-klauzulowe pule dla Kroku 3!
+    var paths = {
+      eruption: {
+        key: "eruption",
+        label: "🌋 Ścieżka 1: " + sk.disasterShort + " (rok " + D + ")",
+        shortDesc: "5 klauzul · 4 kroki do □ (przez fakt, że " + H + " zginął/zginęła w roku " + D + ")",
+        clauses: [
+          { id: "NT", text: "Żyje(" + H + ", " + N + ")", role: "nt", src: "negacja tezy (założenie nie wprost)" },
+          { id: "A1", text: "¬Zmarł(x, t1) ∨ ¬>=(t2, t1) ∨ ¬Żyje(x, t2)", role: "kb", src: "kto zmarł, ten nie żyje później" },
+          { id: "A2", text: ">=(" + N + ", " + D + ")", role: "kb", src: "arytmetyka: " + N + " ≥ " + D },
+          { id: "A3", text: "¬" + Cit + "(x) ∨ Zmarł(x, " + D + ")", role: "kb", src: "katastrofa zabiła mieszkańców" },
+          { id: "A4", text: Cit + "(" + H + ")", role: "kb", src: H + " mieszkał(a) w " + sk.city }
+        ],
+        refSteps: [["NT", "A1"], ["R1", "A2"], ["R2", "A3"], ["R3", "A4"]]
+      },
+      age: {
+        key: "age",
+        label: "⏳ Ścieżka 2: Limit wieku (> " + L + " lat)",
+        shortDesc: "5 klauzul · 4 kroki do □ (przez fakt, że " + N + " − " + B + " = " + (N - B) + " > " + L + " lat)",
+        clauses: [
+          { id: "NT", text: "Żyje(" + H + ", " + N + ")", role: "nt", src: "negacja tezy (założenie nie wprost)" },
+          { id: "B1", text: "¬Człowiek(x) ∨ ¬Urodzony(x, t1) ∨ ¬>(t2 − t1, " + L + ") ∨ ¬Żyje(x, t2)", role: "kb", src: "nikt nie żył dłużej niż " + L + " lat" },
+          { id: "B2", text: "Człowiek(" + H + ")", role: "kb", src: H + " jest człowiekiem" },
+          { id: "B3", text: "Urodzony(" + H + ", " + B + ")", role: "kb", src: H + " urodził(a) się w " + B + " r." },
+          { id: "B4", text: ">(" + N + " − " + B + ", " + L + ")", role: "kb", src: "arytmetyka: " + (N - B) + " > " + L }
+        ],
+        refSteps: [["NT", "B1"], ["R1", "B2"], ["R2", "B3"], ["R3", "B4"]]
+      }
+    };
+
+    return {
+      hero: H, city: sk.city, birth: B, disYear: D, maxAge: L, nowYear: N,
+      worldName: sk.worldName,
+      story: story,
+      q1a: { prompt: q1a.prompt, opts: shuffle(rng, q1a.opts), explain: q1a.explain },
+      q1b: { prompt: q1b.prompt, opts: shuffle(rng, q1b.opts), explain: q1b.explain },
+      q2a: { prompt: q2a.prompt, opts: shuffle(rng, q2a.opts), explain: q2a.explain },
+      q2b: q2b,
+      paths: paths,
+      waysExplain: "Istnieją dokładnie 2 niezależne dowody: (1) katastrofa w roku " + D + " + reguła śmiertelności, ORAZ (2) limit wieku (" + N + " − " + B + " = " + (N - B) + " > " + L + " lat)."
+    };
+  }
+
+  // --- UI kontrolera dla Zadania 3 ---
+  var root = document.getElementById("__ROOT__");
+  if (!root) return;
+  var CFG = __CFG__;
+  function $(q) { return root.querySelector(q); }
+
+  var Z = {
+    mode: CFG.mode,
+    seed: CFG.seed,
+    prob: null,
+    activePath: "eruption",
+    ans: { q1a: null, q1b: null, q2a: null, q2b: null, ways: null },
+    pool: [],
+    selected: [],
+    logMsg: "",
+    logType: "info",
+    hintPair: null,
+    emptyId: null,
+    solvedPaths: {},
+    checked: false,
+    reveal: false,
+    results: null
+  };
+
+  function exam() { return Z.mode === "exam"; }
+  function locked() { return exam() && Z.checked; }
+  function curPathObj() { return Z.prob.paths[Z.activePath]; }
+
+  function initZ3Pool() {
+    var po = curPathObj();
+    Z.pool = po.clauses.map(function(c){
+      return {
+        id: c.id, lits: parseClause(c.text), text: c.text,
+        role: c.role, src: c.src, p1: null, p2: null, mguText: "", lit1: "", lit2: ""
+      };
+    });
+    Z.selected = [];
+    Z.hintPair = null;
+    Z.emptyId = null;
+    Z.logMsg = "Kliknij DWA kafelki z pasującymi przeciwnymi literałami (np. Żyje i ¬Żyje), aby w 4 krokach dojść do □!";
+    Z.logType = "info";
+  }
+
+  function findZ3(id) {
+    for (var i = 0; i < Z.pool.length; i++) if (Z.pool[i].id === id) return Z.pool[i];
+    return null;
+  }
+
+  function nextZ3ResId() {
+    var n = 1;
+    Z.pool.forEach(function(c){ if (c.role === "res") n++; });
+    return "R" + n;
+  }
+
+  function tryZ3Resolve(id1, id2, silent) {
+    var c1 = findZ3(id1), c2 = findZ3(id2);
+    if (!c1 || !c2) return false;
+    var resList = resolveClauses(c1.lits, c2.lits).filter(function(r){ return !r.isTautology; });
+    if (!resList.length) {
+      if (!silent) {
+        Z.logMsg = "❌ Klauzule " + id1 + " i " + id2 + " nie mają pary przeciwnych literałów (np. P i ¬P). Spróbuj innej pary!";
+        Z.logType = "err";
+      }
+      return false;
+    }
+    var existing = {};
+    Z.pool.forEach(function(c){ existing[canonicalClauseKey(c.lits)] = c.id; });
+    var chosen = null;
+    for (var k = 0; k < resList.length; k++) {
+      if (resList[k].lits.length === 0 || !existing[canonicalClauseKey(resList[k].lits)]) {
+        chosen = resList[k]; break;
+      }
+    }
+    if (!chosen) {
+      if (!silent) {
+        Z.logMsg = "ℹ️ Ta rezolwenta już znajduje się powyżej (" + existing[canonicalClauseKey(resList[0].lits)] + ").";
+        Z.logType = "warn";
+      }
+      return false;
+    }
+    var rid = nextZ3ResId();
+    var txt = formatClause(chosen.lits);
+    Z.pool.push({
+      id: rid, lits: chosen.lits, text: txt, role: "res",
+      src: id1 + " + " + id2, p1: id1, p2: id2,
+      mguText: chosen.mguText, lit1: chosen.lit1, lit2: chosen.lit2
+    });
+    Z.hintPair = null;
+    if (chosen.lits.length === 0) {
+      Z.emptyId = rid;
+      Z.solvedPaths[Z.activePath] = true;
+      if (!silent) {
+        Z.logMsg = "🎉 BRAWO! " + rid + " = □ (SPRZECZNOŚĆ · QED ✔) — ścieżka udowodniona!";
+        Z.logType = "ok";
+      }
+    } else if (!silent) {
+      Z.logMsg = "✔ Powstało " + rid + ": " + txt + "   (skrócono " + chosen.lit1 + " z " + chosen.lit2 +
+        (chosen.mguText !== "∅" ? ", unifikacja " + chosen.mguText : "") + ").";
+      Z.logType = "ok";
+    }
+    return true;
+  }
+
+  function findZ3Hint() {
+    if (Z.emptyId) return null;
+    var po = curPathObj();
+    var sim = po.clauses.map(function(c){ return { id: c.id, lits: parseClause(c.text) }; });
+    function sFind(id){ for (var i=0;i<sim.length;i++) if(sim[i].id===id) return sim[i]; return null; }
+    var curMap = {};
+    Z.pool.forEach(function(c){ curMap[canonicalClauseKey(c.lits)] = c.id; });
+    for (var s = 0; s < po.refSteps.length; s++) {
+      var a = sFind(po.refSteps[s][0]), b = sFind(po.refSteps[s][1]);
+      var res = resolveClauses(a.lits, b.lits).filter(function(r){ return !r.isTautology; })[0];
+      sim.push({ id: "R" + (s + 1), lits: res.lits });
+      if (!curMap[canonicalClauseKey(res.lits)]) {
+        var rA = curMap[canonicalClauseKey(a.lits)], rB = curMap[canonicalClauseKey(b.lits)];
+        if (rA && rB) return [rA, rB];
+      }
+    }
+    return null;
+  }
+
+  function buildZ3Svg() {
+    var derived = Z.pool.filter(function(c){ return c.role === "res"; });
+    if (!derived.length) return "";
+    var keep = {};
+    if (Z.emptyId) {
+      var st = [Z.emptyId];
+      while (st.length) {
+        var id = st.pop();
+        if (keep[id]) continue;
+        keep[id] = true;
+        var n = findZ3(id);
+        if (n && n.p1) st.push(n.p1);
+        if (n && n.p2) st.push(n.p2);
+      }
+    } else {
+      derived.forEach(function(d){ keep[d.id] = true; if (d.p1) keep[d.p1] = true; if (d.p2) keep[d.p2] = true; });
+    }
+    var nodes = Z.pool.filter(function(c){ return keep[c.id]; });
+    var depth = {};
+    nodes.forEach(function(n){ depth[n.id] = 0; });
+    for (var pass = 0; pass < nodes.length; pass++) {
+      nodes.forEach(function(n){
+        if (n.p1 && n.p2 && keep[n.p1] && keep[n.p2]) depth[n.id] = Math.max(depth[n.p1], depth[n.p2]) + 1;
+      });
+    }
+    var layers = {}, maxL = 0;
+    nodes.forEach(function(n){
+      var d = depth[n.id]; if (d > maxL) maxL = d;
+      if (!layers[d]) layers[d] = []; layers[d].push(n);
+    });
+    var W = 900, rowH = 68, padY = 30, H = padY * 2 + (maxL + 1) * rowH - 16;
+    var pos = {};
+    for (var d = 0; d <= maxL; d++) {
+      var arr = layers[d] || [], stepX = W / (arr.length + 1);
+      arr.forEach(function(n, idx){ pos[n.id] = { x: stepX * (idx + 1), y: padY + d * rowH, node: n }; });
+    }
+    var edges = "", boxes = "";
+    nodes.forEach(function(n){
+      if (!n.p1 || !n.p2 || !pos[n.p1] || !pos[n.p2]) return;
+      var p1 = pos[n.p1], p2 = pos[n.p2], cur = pos[n.id];
+      var col = n.lits.length === 0 ? "#2f9e44" : "#1971c2";
+      edges += "<line x1='" + p1.x + "' y1='" + (p1.y + 17) + "' x2='" + cur.x + "' y2='" + (cur.y - 17) + "' stroke='" + col + "' stroke-width='1.7'/>";
+      edges += "<line x1='" + p2.x + "' y1='" + (p2.y + 17) + "' x2='" + cur.x + "' y2='" + (cur.y - 17) + "' stroke='" + col + "' stroke-width='1.7'/>";
+      if (n.mguText && n.mguText !== "∅") {
+        var mx = (p1.x + p2.x + cur.x * 2) / 4, my = (Math.max(p1.y, p2.y) + cur.y) / 2;
+        var tw = Math.max(46, n.mguText.length * 6.2 + 10);
+        edges += "<rect x='" + (mx - tw/2) + "' y='" + (my - 9) + "' width='" + tw + "' height='18' rx='5' fill='#e7f5ff' stroke='#74c0fc'/>";
+        edges += "<text x='" + mx + "' y='" + (my + 3.5) + "' text-anchor='middle' font-size='10.2' font-weight='700' fill='#1864ab'>" + escHtml(n.mguText) + "</text>";
+      }
+    });
+    nodes.forEach(function(n){
+      var p = pos[n.id], isEmpty = n.lits.length === 0;
+      var fill = isEmpty ? "#ebfbee" : (n.role === "nt" ? "#fff4e6" : (n.role === "res" ? "#e7f5ff" : "#f8f9fa"));
+      var stroke = isEmpty ? "#2f9e44" : (n.role === "nt" ? "#e8590c" : (n.role === "res" ? "#1971c2" : "#868e96"));
+      var lbl = isEmpty ? "□  (SPRZECZNOŚĆ · QED ✔)" : n.text;
+      if (lbl.length > 38) lbl = lbl.slice(0, 36) + "…";
+      var bw = Math.min(270, Math.max(100, lbl.length * 6.3 + 22));
+      boxes += "<rect x='" + (p.x - bw/2) + "' y='" + (p.y - 17) + "' width='" + bw + "' height='34' rx='7' fill='" + fill + "' stroke='" + stroke + "' stroke-width='" + (isEmpty ? 2.3 : 1.5) + "'/>";
+      boxes += "<text x='" + p.x + "' y='" + (p.y - 3) + "' text-anchor='middle' font-size='9.8' font-weight='700' fill='" + stroke + "'>" + escHtml(n.id + (n.role === "res" ? " (" + n.src + ")" : "")) + "</text>";
+      boxes += "<text x='" + p.x + "' y='" + (p.y + 11) + "' text-anchor='middle' font-size='10.8' font-weight='700' fill='#212529'>" + escHtml(lbl) + "</text>";
+    });
+    return "<div class='z3-tree'><div style='font-size:12px;font-weight:700;color:#495057;margin-bottom:4px'>" +
+      (Z.emptyId ? "🌳 Twoje drzewo dowodu rezolucyjnego (do □):" : "🌱 Twoje dotychczasowe kroki:") +
+      "</div><svg viewBox='0 0 " + W + " " + H + "' style='width:100%;height:auto;max-height:350px;display:block;background:#fff;border:1px solid #dee2e6;border-radius:6px'>" +
+      edges + boxes + "</svg></div>";
+  }
+
+  function newZ3Set(seed) {
+    Z.seed = Math.max(0, Math.floor(seed)) || 0;
+    $(".z3-seed").value = Z.seed;
+    var useBase = ($(".z3-preset").value === "base");
+    Z.prob = generateZ3Problem(Z.seed, Z.mode, useBase);
+    Z.activePath = "eruption";
+    Z.ans = { q1a: null, q1b: null, q2a: null, q2b: null, ways: null };
+    Z.solvedPaths = {};
+    Z.checked = false;
+    Z.reveal = false;
+    Z.results = null;
+    initZ3Pool();
+    $(".z3-show").textContent = "👁 Pokaż rozwiązanie";
+    $(".z3-note").textContent = "";
+    renderZ3();
+  }
+
+  function renderZ3Opts(qKey, qObj, dis) {
+    var cur = Z.ans[qKey];
+    return "<div class='z3-olist'>" + qObj.opts.map(function(o, idx){
+      return "<button type='button' class='z3-opt" + (cur === idx ? " z3-opt-on" : "") + "' data-q='" + qKey + "' data-idx='" + idx + "'" + (dis ? " disabled" : "") + ">" +
+        "<span class='z3-dot'></span><code>" + escHtml(o.t) + "</code></button>";
+    }).join("") + "</div>";
+  }
+
+  function renderZ3() {
+    var P = Z.prob, dis = locked();
+    root.querySelectorAll(".z3-mode button").forEach(function(b){
+      b.classList.toggle("z3-on", b.getAttribute("data-mode") === Z.mode);
+    });
+    $(".z3-preset-wrap").style.display = exam() ? "none" : "flex";
+    $(".z3-show").style.display = exam() ? "none" : "";
+
+    $(".z3-rule").innerHTML = exam()
+      ? "📏 <b>Tryb Egzamin (3 przystępne kroki = 3 buźki 😀😀😀):</b> Na podstawie numeru zestawu program losuje wariant <b>Zadania 3</b> (bohater, miasto, daty i limit wieku). Rozwiązujesz 3 czytelne kroki: (1) FOPL + luka w wiedzy, (2) CNF + Negacja Tezy, (3) 4-krokowy dowód rezolucyjny na wybranej przez Ciebie ścieżce (tylko 5 klauzul!). 🔒 Odpowiedzi <b>zatwierdzasz raz</b>."
+      : "🔓 <b>Tryb Plac zabaw:</b> Możesz przełączyć między <b>📌 Wersją bazową (Markus / Pompeje / 2026 z lab4.pdf)</b> a <b>🎲 Wariantami losowymi</b>, sprawdzać odpowiedzi wielokrotnie, korzystać z <b>💡 Podpowiedzi kroku</b> i przetestować <b>obie ścieżki dowodu</b>!";
+
+    $(".z3-info").innerHTML =
+      "<b>Zadanie 3: Czy " + escHtml(P.hero) + " żyje w roku " + P.nowYear + "?</b>" +
+      "<span class='z3-badge'>" + escHtml(P.worldName) + "</span>" +
+      "<span class='z3-badge' style='background:#1971c2'>Zestaw #" + Z.seed + "</span>" +
+      "<div class='z3-story'>" + P.story.map(function(l){ return "<div>" + escHtml(l) + "</div>"; }).join("") + "</div>";
+
+    var r1 = Z.results ? Z.results[0] : null;
+    var r2 = Z.results ? Z.results[1] : null;
+    var r3 = Z.results ? Z.results[2] : null;
+    var sol1 = (Z.reveal && !exam()) || (Z.checked && r1 && !r1.ok);
+    var sol2 = (Z.reveal && !exam()) || (Z.checked && r2 && !r2.ok);
+    var sol3 = (Z.reveal && !exam()) || (Z.checked && r3 && !r3.ok);
+
+    var po = curPathObj();
+    var resCount = Z.pool.filter(function(c){ return c.role === "res"; }).length;
+    var anyPathSolved = !!(Z.solvedPaths.eruption || Z.solvedPaths.age);
+
+    var h = "";
+    // KROK 1
+    h += "<div class='z3-tcard" + (r1 ? (r1.ok ? " z3-tok" : " z3-tbad") : "") + "' style='--c:#1971c2'>" +
+      "<div class='z3-thead'><span class='z3-tnum' style='background:#1971c2'>Krok 1 / 3</span><b>Zapis w logice predykatów (FOPL) i brakujący aksjomat</b><span class='z3-tag'>1 pkt 😀</span></div>" +
+      "<div class='z3-subbox'>" +
+        "<div><b>1A.</b> " + escHtml(P.q1a.prompt) + "</div>" + renderZ3Opts("q1a", P.q1a, dis) +
+        "<div style='margin-top:9px;padding-top:7px;border-top:1px dashed #dee2e6'><b>1B.</b> " + escHtml(P.q1b.prompt) + "</div>" + renderZ3Opts("q1b", P.q1b, dis) +
+      "</div>" +
+      (r1 ? "<div class='z3-tres'><span class='z3-face'>" + (r1.ok ? "😀" : "😢") + "</span><span>" + r1.msg + "</span></div>" : "") +
+      (sol1 ? "<div class='z3-sol'><b>Wzorcowo (Krok 1):</b><br>• <b>1A:</b> <code>" + escHtml(P.q1a.opts.filter(function(o){return o.ok;})[0].t) + "</code> — " + escHtml(P.q1a.explain) + "<br>• <b>1B:</b> <code>" + escHtml(P.q1b.opts.filter(function(o){return o.ok;})[0].t) + "</code> — " + escHtml(P.q1b.explain) + "</div>" : "") +
+    "</div>";
+
+    // KROK 2
+    h += "<div class='z3-tcard" + (r2 ? (r2.ok ? " z3-tok" : " z3-tbad") : "") + "' style='--c:#7048e8'>" +
+      "<div class='z3-thead'><span class='z3-tnum' style='background:#7048e8'>Krok 2 / 3</span><b>Zamiana na klauzulę CNF i Zaprzeczenie Tezy (NT)</b><span class='z3-tag'>1 pkt 😀</span></div>" +
+      "<div class='z3-subbox'>" +
+        "<div><b>2A.</b> " + escHtml(P.q2a.prompt) + "</div>" + renderZ3Opts("q2a", P.q2a, dis) +
+        "<div style='margin-top:9px;padding-top:7px;border-top:1px dashed #dee2e6;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px'>" +
+          "<div><b>2B.</b> " + escHtml(P.q2b.prompt) + "</div>" +
+          "<div class='z3-pills'>" + P.q2b.opts.map(function(o, idx){
+            return "<button type='button' class='z3-pill" + (Z.ans.q2b === idx ? " z3-pill-on" : "") + "' data-q='q2b' data-idx='" + idx + "'" + (dis ? " disabled" : "") + "><code>" + escHtml(o.t) + "</code></button>";
+          }).join("") + "</div>" +
+        "</div>" +
+      "</div>" +
+      (r2 ? "<div class='z3-tres'><span class='z3-face'>" + (r2.ok ? "😀" : "😢") + "</span><span>" + r2.msg + "</span></div>" : "") +
+      (sol2 ? "<div class='z3-sol'><b>Wzorcowo (Krok 2):</b><br>• <b>2A:</b> <code>" + escHtml(P.q2a.opts.filter(function(o){return o.ok;})[0].t) + "</code> — " + escHtml(P.q2a.explain) + "<br>• <b>2B:</b> <code>" + escHtml(P.q2b.opts.filter(function(o){return o.ok;})[0].t) + "</code> — " + escHtml(P.q2b.explain) + "</div>" : "") +
+    "</div>";
+
+    // KROK 3
+    var pathTabs = "<div class='z3-path-tabs'>" +
+      ["eruption", "age"].map(function(pk){
+        var pObj = P.paths[pk];
+        var on = Z.activePath === pk;
+        var doneMark = Z.solvedPaths[pk] ? " ✔" : "";
+        return "<button type='button' class='z3-ptab" + (on ? " z3-ptab-on" : "") + "' data-path='" + pk + "'" + (dis ? " disabled" : "") + ">" +
+          escHtml(pObj.label) + doneMark + "<div class='z3-psub'>" + escHtml(pObj.shortDesc) + "</div></button>";
+      }).join("") +
+    "</div>";
+
+    var poolHtml = "<div class='z3-pool'>" + Z.pool.map(function(c){
+      var isSel = Z.selected.indexOf(c.id) !== -1;
+      var isHint = Z.hintPair && Z.hintPair.indexOf(c.id) !== -1;
+      var isEmpty = c.lits.length === 0;
+      var cls = "z3-clause z3-role-" + c.role + (isSel ? " z3-csel" : "") + (isHint ? " z3-chint" : "") + (isEmpty ? " z3-cempty" : "");
+      return "<button type='button' class='" + cls + "' data-cid='" + escHtml(c.id) + "'" + (dis ? " disabled" : "") + ">" +
+        "<span class='z3-cid'>" + escHtml(c.id) + "</span>" +
+        "<span class='z3-cbody'><code>" + escHtml(isEmpty ? "□ (SPRZECZNOŚĆ · QED ✔)" : c.text) + "</code>" +
+        "<span class='z3-csrc'>" + escHtml(c.src + (c.mguText && c.mguText !== "∅" ? " · MGU " + c.mguText : "")) + "</span></span>" +
+      "</button>";
+    }).join("") + "</div>";
+
+    var toolbar = "<div class='z3-toolbar'>" +
+      "<button type='button' class='z3-undo'" + (dis || resCount === 0 ? " disabled" : "") + ">↩ Cofnij krok</button>" +
+      "<button type='button' class='z3-reset'" + (dis || resCount === 0 ? " disabled" : "") + ">🗑 Resetuj ścieżkę</button>" +
+      (!exam() ? "<button type='button' class='z3-hint'" + (Z.emptyId ? " disabled" : "") + ">💡 Podpowiedź pary</button>" : "") +
+      "<span class='z3-sbadge" + (anyPathSolved ? " z3-sbadge-ok" : "") + "'>" +
+        (anyPathSolved ? "✔ Dowód □ gotowy!" : "Kroki na ścieżce: " + resCount + " / 4 · Cel: □") +
+      "</span>" +
+    "</div>";
+
+    var waysHtml = "<div class='z3-ways'><div><b>3B. Na ile niezależnych sposobów można formalnie wykazać, że " + escHtml(P.hero) + " nie żyje w roku " + P.nowYear + "?</b></div>" +
+      "<div class='z3-pills'>" + ["1", "2", "3"].map(function(w){
+        return "<button type='button' class='z3-pill" + (Z.ans.ways === w ? " z3-pill-on" : "") + "' data-ways='" + w + "'" + (dis ? " disabled" : "") + ">" + w + "</button>";
+      }).join("") + "</div></div>";
+
+    h += "<div class='z3-tcard" + (r3 ? (r3.ok ? " z3-tok" : " z3-tbad") : "") + "' style='--c:#2f9e44'>" +
+      "<div class='z3-thead'><span class='z3-tnum' style='background:#2f9e44'>Krok 3 / 3</span><b>4-krokowy dowód rezolucyjny (wybierz 1 z 2 ścieżek!)</b><span class='z3-tag'>1 pkt 😀</span></div>" +
+      "<div class='z3-subbox'>" +
+        "<div style='margin-bottom:6px'><b>3A. Wybierz ścieżkę dowodu</b> (wystarczy udowodnić <b>jedną</b> z nich — tylko 5 klauzul, 4 kliknięcia par do □!):</div>" +
+        pathTabs +
+        poolHtml +
+        "<div class='z3-log z3-log-" + Z.logType + "'>" + escHtml(Z.logMsg) + "</div>" +
+        toolbar +
+        buildZ3Svg() +
+        waysHtml +
+      "</div>" +
+      (r3 ? "<div class='z3-tres'><span class='z3-face'>" + (r3.ok ? "😀" : "😢") + "</span><span>" + r3.msg + "</span></div>" : "") +
+      (sol3 ? "<div class='z3-sol'><b>Wzorcowa kolejność (wybrana ścieżka):</b> <code>" +
+        escHtml(po.refSteps.map(function(st, i){ return (i+1) + ". " + st[0] + " + " + st[1] + " → R" + (i+1); }).join("  →  ")) +
+        " (= □)</code><br><b>3B:</b> <b>2</b> — " + escHtml(P.waysExplain) + "</div>" : "") +
+    "</div>";
+
+    $(".z3-tasks").innerHTML = h;
+
+    // Bind events
+    root.querySelectorAll(".z3-opt, .z3-pill[data-q]").forEach(function(b){
+      b.addEventListener("click", function(){
+        if (locked()) return;
+        Z.ans[b.getAttribute("data-q")] = parseInt(b.getAttribute("data-idx"), 10);
+        if (!exam()) Z.results = null;
+        renderZ3();
+      });
+    });
+    root.querySelectorAll(".z3-pill[data-ways]").forEach(function(b){
+      b.addEventListener("click", function(){
+        if (locked()) return;
+        Z.ans.ways = b.getAttribute("data-ways");
+        if (!exam()) Z.results = null;
+        renderZ3();
+      });
+    });
+    root.querySelectorAll(".z3-ptab").forEach(function(b){
+      b.addEventListener("click", function(){
+        if (locked()) return;
+        var pk = b.getAttribute("data-path");
+        if (pk !== Z.activePath) {
+          Z.activePath = pk;
+          initZ3Pool();
+          renderZ3();
+        }
+      });
+    });
+    root.querySelectorAll(".z3-clause").forEach(function(b){
+      b.addEventListener("click", function(){
+        if (locked()) return;
+        var cid = b.getAttribute("data-cid");
+        if (Z.selected.length === 0) {
+          Z.selected = [cid];
+          var cl = findZ3(cid);
+          var firstLit = cl && cl.lits.length ? cl.lits[0] : null;
+          var oppHint = firstLit ? ((firstLit.neg ? "" : "¬") + firstLit.pred + "(…)") : "przeciwnego literału";
+          Z.logMsg = "Wybrano " + cid + ". Kliknij drugą klauzulę, w której występuje przeciwny literał (np. " + oppHint + ")!";
+          Z.logType = "info";
+        } else if (Z.selected[0] === cid) {
+          Z.selected = [];
+          Z.logMsg = "Odznaczono " + cid + ".";
+          Z.logType = "info";
+        } else {
+          var first = Z.selected[0];
+          Z.selected = [];
+          tryZ3Resolve(first, cid, false);
+          if (!exam()) Z.results = null;
+        }
+        renderZ3();
+      });
+    });
+    var uBtn = $(".z3-undo");
+    if (uBtn) uBtn.addEventListener("click", function(){
+      if (locked()) return;
+      for (var i = Z.pool.length - 1; i >= 0; i--) {
+        if (Z.pool[i].role === "res") {
+          var rem = Z.pool.pop();
+          if (rem.id === Z.emptyId) { Z.emptyId = null; Z.solvedPaths[Z.activePath] = false; }
+          Z.selected = [];
+          Z.logMsg = "↩ Cofnięto krok " + rem.id + ".";
+          Z.logType = "info";
+          break;
+        }
+      }
+      renderZ3();
+    });
+    var rBtn = $(".z3-reset");
+    if (rBtn) rBtn.addEventListener("click", function(){
+      if (locked()) return;
+      Z.solvedPaths[Z.activePath] = false;
+      initZ3Pool();
+      renderZ3();
+    });
+    var hBtn = $(".z3-hint");
+    if (hBtn) hBtn.addEventListener("click", function(){
+      var pair = findZ3Hint();
+      if (pair) {
+        Z.hintPair = pair;
+        Z.logMsg = "💡 Podpowiedź: kliknij podświetlone klauzule " + pair[0] + " oraz " + pair[1] + "!";
+        Z.logType = "info";
+      }
+      renderZ3();
+    });
+
+    var cBtn = $(".z3-check");
+    if (exam()) {
+      cBtn.textContent = Z.checked ? "🔒 Odpowiedzi zatwierdzone" : "🔒 Zatwierdź odpowiedzi";
+      cBtn.disabled = Z.checked;
+    } else {
+      cBtn.textContent = "✔ Sprawdź wszystkie 3 kroki";
+      cBtn.disabled = false;
+    }
+
+    if (Z.results) {
+      var pts = Z.results.filter(function(r){ return r.ok; }).length;
+      var faces = Z.results.map(function(r){ return r.ok ? "😀" : "😢"; }).join(" ");
+      $(".z3-summary").innerHTML =
+        "<b>Wynik: " + pts + " / 3 pkt</b> &nbsp;" + faces +
+        (pts === 3 ? " — <b>Gratulacje! Komplet 3 buziek z Zadania 3!</b> (Chcesz większe wyzwanie? Zjedź niżej do ⭐ Zadania dodatkowego!)" : "") +
+        (exam() ? "<br><span style='font-size:12.5px;color:#495057'>Kolejna próba = <b>🎲 Nowy zestaw</b>. W trybie <b>🔓 Plac zabaw</b> przetestujesz wersję bazową (Markus / Pompeje / 2026) i obie ścieżki dowodu.</span>" : "");
+    } else {
+      $(".z3-summary").innerHTML = "";
+    }
+  }
+
+  function checkZ3() {
+    var P = Z.prob, miss = [];
+    if (Z.ans.q1a === null || Z.ans.q1b === null) miss.push("Krok 1 (1A i 1B)");
+    if (Z.ans.q2a === null || Z.ans.q2b === null) miss.push("Krok 2 (2A i 2B)");
+    if (Z.ans.ways === null) miss.push("pytanie 3B (na ile sposobów?)");
+    if (miss.length) {
+      $(".z3-note").textContent = "Uzupełnij przed sprawdzeniem: " + miss.join(", ") + ".";
+      return;
+    }
+    $(".z3-note").textContent = "";
+
+    var o1a = P.q1a.opts[Z.ans.q1a], o1b = P.q1b.opts[Z.ans.q1b];
+    var ok1 = !!(o1a.ok && o1b.ok);
+    var msg1 = ok1
+      ? "Brawo! Bezbłędna formalizacja FOPL oraz brakujący aksjomat śmiertelności."
+      : (!o1a.ok ? "<b>Błąd w 1A:</b> " + escHtml(o1a.why) + " " : "<b>1A ✔</b>. ") +
+        (!o1b.ok ? "<b>Błąd w 1B:</b> " + escHtml(o1b.why) : "<b>1B ✔</b>.");
+
+    var o2a = P.q2a.opts[Z.ans.q2a], o2b = P.q2b.opts[Z.ans.q2b];
+    var ok2 = !!(o2a.ok && o2b.ok);
+    var msg2 = ok2
+      ? "Świetnie! Poprawna klauzula CNF oraz trafne zaprzeczenie tezy NT."
+      : (!o2a.ok ? "<b>Błąd w 2A:</b> " + escHtml(o2a.why) + " " : "<b>2A ✔</b>. ") +
+        (!o2b.ok ? "<b>Błąd w 2B:</b> " + escHtml(o2b.why) : "<b>2B ✔</b>.");
+
+    var proved = !!(Z.solvedPaths.eruption || Z.solvedPaths.age);
+    var waysOk = (Z.ans.ways === "2");
+    var ok3 = proved && waysOk;
+    var usedLabel = (Z.solvedPaths.eruption && Z.solvedPaths.age) ? "obie ścieżki!" : (Z.solvedPaths.eruption ? "Ścieżka 1 (katastrofa)" : "Ścieżka 2 (limit wieku)");
+    var msg3 = ok3
+      ? "Znakomicie! Wyprowadzono sprzeczność □ (" + usedLabel + ") i poprawnie określono 2 niezależne sposoby dowodu."
+      : (!proved ? "<b>Nie wyprowadzono jeszcze klauzuli pustej □</b> w Kroku 3A. " : "<b>Dowód □ ✔</b>. ") +
+        (!waysOk ? "<b>Błąd w 3B:</b> wybrano „" + escHtml(Z.ans.ways) + "” (poprawnie: <b>2</b> — katastrofa oraz limit wieku)." : "");
+
+    Z.results = [{ ok: ok1, msg: msg1 }, { ok: ok2, msg: msg2 }, { ok: ok3, msg: msg3 }];
+    Z.checked = true;
+    renderZ3();
+  }
+
+  $(".z3-new").addEventListener("click", function(){ newZ3Set(Math.floor(Math.random() * 90000) + 1000); });
+  $(".z3-seed").addEventListener("change", function(){ newZ3Set(parseInt(this.value, 10) || 0); });
+  $(".z3-preset").addEventListener("change", function(){ newZ3Set(Z.seed); });
+  $(".z3-check").addEventListener("click", checkZ3);
+  $(".z3-show").addEventListener("click", function(){
+    if (exam()) return;
+    Z.reveal = !Z.reveal;
+    this.textContent = Z.reveal ? "🙈 Ukryj rozwiązanie" : "👁 Pokaż rozwiązanie";
+    if (Z.reveal) {
+      initZ3Pool();
+      curPathObj().refSteps.forEach(function(st){ tryZ3Resolve(st[0], st[1], true); });
+      Z.logMsg = "👁 Pokazano wzorcowy 4-krokowy dowód do □ na wybranej ścieżce.";
+      Z.logType = "ok";
+    }
+    renderZ3();
+  });
+  root.querySelectorAll(".z3-mode button").forEach(function(b){
+    b.addEventListener("click", function(){
+      var m = b.getAttribute("data-mode");
+      if (Z.mode !== m) { Z.mode = m; newZ3Set(Z.seed); }
+    });
+  });
+
+  newZ3Set(CFG.seed);
+"""
+
+
+_Z3_CSS = r"""
+<style>
+.z3-card{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#212529;background:#ffffff;
+  border:2px solid #74c0fc;border-radius:10px;padding:14px 16px;max-width:1080px;font-size:13.5px;line-height:1.45}
+.z3-card *{box-sizing:border-box}
+.z3-card h4{margin:0;font-size:17px;color:#212529}
+.z3-top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.z3-mode{display:inline-flex;border:1px solid #adb5bd;border-radius:8px;overflow:hidden}
+.z3-card .z3-mode button{border:none;border-radius:0;background:#f8f9fa;color:#212529;padding:5px 12px;font-size:13.3px}
+.z3-card .z3-mode button + button{border-left:1px solid #adb5bd}
+.z3-card .z3-mode button.z3-on{background:#1864ab;color:#fff;font-weight:700}
+.z3-controls{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:6px}
+.z3-preset-wrap{display:flex;align-items:center}
+.z3-controls label{display:flex;gap:6px;align-items:center;font-weight:600;color:#212529}
+.z3-card select,.z3-card input,.z3-card button{font-size:13.2px;padding:4px 10px;border:1px solid #adb5bd;border-radius:6px;
+  background:#f8f9fa;color:#212529;cursor:pointer}
+.z3-card select,.z3-card input{background:#fff}
+.z3-card input.z3-seed{width:95px}
+.z3-card button:hover:not(:disabled){background:#e9ecef}
+.z3-card button:disabled{opacity:0.5;cursor:default}
+.z3-rule{background:#e7f5ff;border-radius:6px;padding:7px 11px;margin:6px 0;color:#1864ab;font-size:13px}
+.z3-info{background:#f8f9fa;border:1px solid #dee2e6;border-radius:7px;padding:9px 12px;margin:8px 0;font-size:13px}
+.z3-badge{display:inline-block;background:#343a40;color:#fff;font-weight:700;font-size:11.6px;padding:1px 8px;border-radius:10px;margin-left:6px}
+.z3-story{margin-top:6px;padding:7px 10px;background:#fff;border:1px solid #dee2e6;border-radius:6px;font-size:12.9px;line-height:1.5}
+.z3-tasks{display:flex;flex-direction:column;gap:12px;margin-top:8px}
+.z3-tcard{border:2px solid #dee2e6;border-left:6px solid var(--c);border-radius:9px;padding:10px 12px;background:#fff}
+.z3-tcard.z3-tok{border-color:#2f9e44;background:#ebfbee}
+.z3-tcard.z3-tbad{border-color:#e03131;background:#fff5f5}
+.z3-thead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;font-size:14.5px}
+.z3-tnum{color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px}
+.z3-tag{margin-left:auto;font-size:11.5px;font-weight:700;color:#495057;background:#e9ecef;border-radius:10px;padding:2px 8px}
+.z3-subbox{background:#f8f9fa;border:1px solid #e9ecef;border-radius:7px;padding:9px 11px}
+.z3-olist{display:flex;flex-direction:column;gap:5px;margin-top:5px}
+.z3-card button.z3-opt{display:flex;align-items:center;gap:8px;text-align:left;width:100%;padding:6px 10px;background:#fff;
+  border:1.5px solid #ced4da;border-radius:7px;font-size:12.8px;line-height:1.35}
+.z3-card button.z3-opt:hover:not(:disabled){background:#f1f3f5;border-color:#868e96}
+.z3-card button.z3-opt.z3-opt-on{background:#e7f5ff;border-color:#1971c2;font-weight:600}
+.z3-dot{width:13px;height:13px;border-radius:50%;border:2px solid #868e96;flex:none}
+.z3-opt-on .z3-dot{border-color:#1971c2;background:#1971c2}
+.z3-path-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px;margin-bottom:9px}
+.z3-card button.z3-ptab{text-align:left;padding:7px 11px;border-radius:8px;border:2px solid #ced4da;background:#fff;font-weight:700;font-size:13px}
+.z3-card button.z3-ptab.z3-ptab-on{border-color:#1971c2;background:#e7f5ff;color:#1864ab}
+.z3-psub{font-weight:400;font-size:11.6px;color:#495057;margin-top:2px}
+.z3-pool{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.z3-card button.z3-clause{display:flex;align-items:center;gap:9px;padding:6px 10px;border-radius:7px;border:1.5px solid #ced4da;
+  background:#fff;font-size:12.6px;text-align:left;width:100%}
+.z3-card button.z3-clause.z3-role-nt{background:#fff4e6;border-color:#fd7e14}
+.z3-card button.z3-clause.z3-role-res{background:#e7f5ff;border-color:#4dabf7}
+.z3-card button.z3-clause.z3-cempty{background:#ebfbee;border-color:#2f9e44;border-width:2px;font-weight:700}
+.z3-card button.z3-clause.z3-csel{background:#212529;border-color:#212529;color:#fff}
+.z3-card button.z3-clause.z3-csel code,.z3-card button.z3-clause.z3-csel .z3-csrc{color:#fff}
+.z3-card button.z3-clause.z3-chint{box-shadow:0 0 0 3px #fcc419;border-color:#f08c00}
+.z3-cid{font-weight:800;font-size:11.5px;background:#343a40;color:#fff;padding:2px 7px;border-radius:5px;flex:none}
+.z3-role-nt .z3-cid{background:#e8590c}
+.z3-role-res .z3-cid{background:#1971c2}
+.z3-cempty .z3-cid{background:#2f9e44}
+.z3-cbody{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.z3-csrc{font-size:11.6px;color:#6c757d}
+.z3-log{border-radius:6px;padding:6px 10px;font-size:12.6px;margin-bottom:7px;border:1px solid #dee2e6}
+.z3-log-info{background:#f1f3f5;color:#343a40}
+.z3-log-ok{background:#ebfbee;border-color:#8ce99a;color:#2b8a3e;font-weight:600}
+.z3-log-warn{background:#fff9db;border-color:#ffd43b;color:#9c6500}
+.z3-log-err{background:#fff5f5;border-color:#ffa8a8;color:#c92a2a}
+.z3-toolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+.z3-sbadge{margin-left:auto;font-size:12px;font-weight:700;padding:3px 10px;border-radius:12px;background:#e9ecef;color:#495057}
+.z3-sbadge.z3-sbadge-ok{background:#2f9e44;color:#fff}
+.z3-tree{margin-top:6px}
+.z3-ways{margin-top:9px;padding-top:8px;border-top:1px dashed #ced4da;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.z3-pills{display:flex;flex-wrap:wrap;gap:6px}
+.z3-card button.z3-pill{padding:4px 12px;border-radius:14px;background:#fff;font-weight:600}
+.z3-card button.z3-pill.z3-pill-on{background:#212529;border-color:#212529;color:#fff}
+.z3-card button.z3-pill.z3-pill-on code{color:#fff}
+.z3-tres{margin-top:8px;display:flex;align-items:center;gap:8px;color:#212529;font-size:13px;background:#fff;padding:6px 8px;border-radius:6px;border:1px solid #dee2e6}
+.z3-face{font-size:24px;line-height:1;flex:none}
+.z3-sol{margin-top:6px;padding:7px 9px;background:#fff9db;border-left:4px solid #f08c00;border-radius:4px;color:#212529;font-size:12.5px}
+.z3-actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center}
+.z3-card button.z3-check{background:#2f9e44;border-color:#2b8a3e;color:#fff;font-weight:700;padding:6px 14px}
+.z3-card button.z3-check:hover:not(:disabled){background:#2b8a3e}
+.z3-note{color:#e8590c;min-height:18px;font-size:13px;margin-top:6px}
+.z3-summary{margin-top:6px;color:#212529;min-height:20px;font-size:13.5px}
+</style>
+"""
+
+
+_Z3_HTML = r"""
+<div class="z3-card" id="__ROOT__">
+  <div class="z3-top">
+    <h4>🧠 Ćwiczenie główne (Zadanie 3): Czy bohater żyje? – 3 kroki (= 3 😀)</h4>
+    <div class="z3-mode">
+      <button type="button" data-mode="exam">📝 Egzamin (3 kroki = 3 😀)</button>
+      <button type="button" data-mode="playground">🔓 Plac zabaw (baza + podpowiedzi)</button>
+    </div>
+  </div>
+  <div class="z3-controls">
+    <label class="z3-preset-wrap">Wariant: <select class="z3-preset">
+      <option value="base">📌 Wersja bazowa (Markus / Pompeje / 2026)</option>
+      <option value="random">🎲 Wariant losowy (z numeru zestawu)</option>
+    </select></label>
+    <label>Numer zestawu (seed): <input class="z3-seed" type="number" min="0" step="1"></label>
+    <button type="button" class="z3-new">🎲 Nowy zestaw</button>
+  </div>
+  <div class="z3-rule"></div>
+  <div class="z3-info"></div>
+  <div class="z3-tasks"></div>
+  <div class="z3-note"></div>
+  <div class="z3-actions">
+    <button type="button" class="z3-check">🔒 Zatwierdź odpowiedzi</button>
+    <button type="button" class="z3-show">👁 Pokaż rozwiązanie</button>
+  </div>
+  <div class="z3-summary"></div>
+</div>
+"""
+
+
+def build_zadanie3_html(seed: int | None = None, mode: str = "exam") -> str:
+    """Buduje przystepny widget 3-krokowy (3 buzki 😀😀😀) oparty na oryginalnym Zadaniu 3 z lab4.pdf."""
+    if mode not in MODES:
+        raise ValueError(f"mode musi byc jednym z {MODES}")
+    if seed is None:
+        seed = random.randrange(100000)
+    root = "z3-" + uuid.uuid4().hex[:10]
+    cfg = json.dumps({"seed": int(seed), "mode": mode})
+    ui = _Z3_LOGIC_AND_UI_JS.replace("__ROOT__", root).replace("__CFG__", cfg)
+    html = _Z3_HTML.replace("__ROOT__", root)
+    return (
+        _Z3_CSS
+        + html
+        + "<script>(function(){\n"
+        + _RES_LOGIC_JS
+        + "\n"
+        + ui
+        + "\n})();</script>"
+    )
+
+
+def zadanie3_exercise(seed: int | None = None, mode: str = "exam"):
+    """Wyswietla przystepne cwiczenie glowne (Zadanie 3: Czy Markus zyje w 2026?) w 3 krokach (= 3 buzki 😀😀😀):
+    - Krok 1: FOPL + brakujacy aksjomat smiertelnosci,
+    - Krok 2: CNF + zaprzeczenie tezy NT,
+    - Krok 3: 4-krokowy dowod rezolucyjny na wybranej sciezce (tylko 5 klauzul!) + 'Na ile sposobow?'."""
+    from IPython.display import HTML, display
+    display(HTML(build_zadanie3_html(seed=seed, mode=mode)))
